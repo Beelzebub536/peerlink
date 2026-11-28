@@ -73,7 +73,7 @@ jobs:
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: tar -czf ${{ matrix.asset }} -C dist PeerLink
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: "${{ matrix.asset }}", path: "${{ matrix.asset }}", retention-days: 14 }
 
   release:
