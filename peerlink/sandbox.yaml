@@ -1,0 +1,17 @@
+# The sandbox: GPU + Python, can only see ~/peerlink-inbox/sandbox (mounted at /work). No ports.
+services:
+  sandbox:
+    image: pytorch/pytorch:2.7.1-cuda12.6-cudnn9-runtime
+    container_name: peerlink-sandbox
+    command: ["sleep", "infinity"]
+    init: true
+    restart: unless-stopped
+    working_dir: /work
+    volumes: ["${PEERLINK_SANDBOX_DIR}:/work"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["NET_RAW", "SYS_ADMIN", "SYS_PTRACE", "MKNOD"]
+    shm_size: 4gb
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]

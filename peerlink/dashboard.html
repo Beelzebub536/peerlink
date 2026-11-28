@@ -1,0 +1,125 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>PeerLink</title>
+<style>
+:root{--bg:#111418;--card:#1a1f26;--line:#2a313b;--fg:#e6e9ee;--dim:#8b95a3;--ok:#3ecf8e;--warn:#f5a524;--bad:#f2555a;--acc:#5b9dff}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 10px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px 20px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.wide{grid-column:1/-1}.row{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
+.grow{flex:1;min-width:0}.dim{color:var(--dim)}.mono{font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;word-break:break-all}
+button{background:var(--acc);color:#fff;border:0;border-radius:7px;padding:7px 14px;font:inherit;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--fg)}button.bad{background:var(--bad)}button.ok{background:var(--ok);color:#06210f}
+button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}.code{font-size:28px;letter-spacing:.2em;font-weight:700}
+.alert{border-color:var(--warn);background:#2a2214}.paused{border-color:var(--bad);background:#2a1416}
+select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px}
+.list{max-height:240px;overflow:auto}.item{border-top:1px solid var(--line);padding:6px 0}
+</style></head>
+<body>
+<header><h1>PeerLink</h1><span id="me" class="dim grow"></span>
+<button class="ghost" onclick="api('open_inbox')">Open inbox</button>
+<button id="kill" class="bad" onclick="togglePause()">Pause everything</button></header>
+<main id="root"><section class="wide dim">Starting…</section></main>
+<script>
+let S = null, busy = false;
+const api = (f, ...a) => window.pywebview.api[f](...a);
+// Build DOM with textContent only: names/messages come from the other machine and must never become HTML.
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v);
+  for (const k of kids.flat()) if (k != null) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+const sec = (title, cls, ...kids) => el('section', {class: cls || ''}, el('h2', {}, title), ...kids);
+const btn = (label, fn, cls = '') => el('button', {class: cls, onclick: fn}, label);
+
+async function togglePause() { await api('set_paused', !S.paused); refresh(); }
+
+async function connect(d) {
+  busy = true;
+  try {
+    const code = await api('code_for', d.ip, d.port);
+    pairBox = el('section', {class: 'wide alert'}, el('h2', {}, 'Pairing'),
+      el('div', {}, `Check that ${d.name} shows this code, then press Accept there:`), el('div', {class: 'code'}, code));
+    render();
+    const r = await api('connect', d.ip, d.port);
+    pairBox = r.ok ? null : sec('Pairing failed', 'wide paused', r.error);
+  } catch (e) { pairBox = sec('Pairing failed', 'wide paused', String(e)); }
+  busy = false; refresh();
+}
+let pairBox = null;
+
+function render() {
+  const s = S, root = document.getElementById('root'), out = [];
+  document.getElementById('me').textContent = `This machine: ${s.me.name} · fingerprint ${s.me.fp.slice(0, 12)}…`;
+  const kill = document.getElementById('kill');
+  kill.textContent = s.paused ? 'Resume' : 'Pause everything'; kill.className = s.paused ? 'ok' : 'bad';
+  if (s.paused) out.push(sec('Paused', 'wide paused', 'Kill switch is on: every request from the other machine is refused and agents here cannot reach it.'));
+  if (pairBox) out.push(pairBox);
+  for (const pp of s.pending_pairs) out.push(sec('Connection request', 'wide alert',
+    el('div', {}, `${pp.name} (${pp.ip}) wants to connect. Accept only if it shows the same code:`),
+    el('div', {class: 'code'}, pp.code),
+    el('div', {class: 'row'}, btn('Accept', () => api('answer_pair', pp.id, true), 'ok'), btn('Reject', () => api('answer_pair', pp.id, false), 'bad'))));
+  for (const j of s.approvals) out.push(sec('Approval needed', 'wide alert',
+    el('div', {}, `${s.peer ? s.peer.name : 'The other machine'} wants to run a ${j.kind} job:`),
+    el('div', {class: 'mono'}, j.params.command || j.params.task || JSON.stringify(j.params)),
+    el('div', {class: 'dim'}, `Shell: ${j.params.shell || 'default'} · time limit ${Math.round(j.timeout_s / 60)} min`),
+    j.params.why ? el('div', {class: 'dim'}, 'Why: ' + j.params.why) : null,
+    el('div', {class: 'row'}, btn('Approve', () => api('approve', j.id, true), 'ok'), btn('Deny', () => api('approve', j.id, false), 'bad'))));
+
+  // connection
+  const conn = [];
+  if (s.peer) conn.push(el('div', {class: 'row'}, el('span', {class: 'dot', style: 'background:var(--ok)'}),
+      el('b', {class: 'grow'}, `Connected to ${s.peer.name}`), el('span', {class: 'dim'}, s.peer.ip),
+      btn('Unpair', () => confirm('Unpair? Both machines must press Connect again.') && api('unpair'), 'ghost')));
+  else if (!s.discovered.length) conn.push(el('div', {class: 'dim'}, 'Looking for the other machine on your Wi-Fi and Tailscale… open PeerLink there too.'));
+  for (const d of s.discovered) conn.push(el('div', {class: 'row'}, el('span', {class: 'dot', style: 'background:var(--acc)'}),
+      el('span', {class: 'grow'}, `${d.name} · ${d.ip} · ${d.via === 'tailscale' ? 'Tailscale' : 'Wi-Fi'}`), btn(s.peer ? 'Re-pair' : 'Connect', () => !busy && connect(d))));
+  out.push(sec('Connection', '', ...conn));
+
+  // mode + per-action overrides
+  const select = (label, value, opts, onchange) => el('select', {'aria-label': label, onchange: e => onchange(e.target.value)},
+    ...opts.map(([v, t]) => el('option', v === value ? {value: v, selected: ''} : {value: v}, t)));
+  const modeRow = el('div', {class: 'row'}, el('b', {class: 'grow'}, 'Mode for risky actions (real-OS commands, opencode)'),
+    select('mode', s.settings.mode, [['manual', 'Manual: ask me'], ['locked', 'Locked: refuse'], ['bypass', 'Bypass: allow all']],
+      v => (v !== 'bypass' || confirm('Bypass lets the other machine run ANY command here without asking. Continue?')) ? api('set_setting', 'mode', v).then(refresh) : refresh()));
+  const pol = Object.entries(s.policy).map(([k, v]) => el('div', {class: 'row'}, el('span', {class: 'grow'}, k),
+    select(k, s.overrides[k] || 'default', [['default', s.overrides[k] ? 'default' : `default (${v})`], ['auto', 'auto'], ['approve', 'approve'], ['off', 'off']],
+      val => api('set_policy', k, val).then(refresh))));
+  out.push(sec('What the other machine may do here', '', modeRow,
+    el('div', {class: 'dim'}, 'Per action: auto = runs now · approve = asks you · off = refused · default = follow the mode'), ...pol));
+
+  // settings
+  const urlRow = (key, label) => { const inp = el('input', {value: s.settings[key], 'aria-label': label, style: 'flex:1;min-width:0;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px'});
+    return el('div', {class: 'row'}, el('span', {style: 'width:110px'}, label), inp, btn('Save', async () => { const r = await api('set_setting', key, inp.value.trim()); if (!r.ok) alert(r.error); }, 'ghost')); };
+  const dirs = s.settings.allowed_dirs.map(d => el('div', {class: 'row'}, el('span', {class: 'grow mono'}, d),
+    btn('Remove', () => api('set_setting', 'allowed_dirs', s.settings.allowed_dirs.filter(x => x !== d)).then(refresh), 'ghost')));
+  out.push(sec('Settings', '', urlRow('comfy_url', 'ComfyUI'), urlRow('voice_url', 'VoiceStudio'),
+    el('div', {class: 'dim', style: 'margin-top:10px'}, 'Folders the other machine may download into and look at (read-only), besides the inbox:'),
+    ...dirs, btn('Add folder…', async () => { const d = await api('pick_folder'); if (d) { const r = await api('set_setting', 'allowed_dirs', [...s.settings.allowed_dirs, d]); if (!r.ok) alert(r.error); refresh(); } }, 'ghost')));
+
+  out.push(sec('Jobs on this machine', '', el('div', {class: 'list'}, s.jobs.length ? s.jobs.map(j => el('div', {class: 'item'},
+    el('div', {class: 'row'}, el('b', {}, j.kind), el('span', {class: 'grow dim'}, j.status + (j.elapsed_s ? ` · ${j.elapsed_s}s` : '')
+      + (j.progress && j.progress.bytes ? ` · ${(j.progress.bytes / 1e6).toFixed(0)}${j.progress.total ? '/' + (j.progress.total / 1e6).toFixed(0) : ''} MB` : '')
+      + (j.error ? ' · ' + j.error : '')),
+      ['queued', 'running', 'awaiting_approval'].includes(j.status) ? btn('Stop', () => api('cancel', j.id), 'ghost') : null),
+    el('div', {class: 'mono dim'}, (j.params.command || j.params.task || j.params.text || '').slice(0, 200)))) : el('div', {class: 'dim'}, 'None yet.'))));
+
+  out.push(sec('Tool requests from agents', '', el('div', {class: 'list'}, s.requests.length ? s.requests.map(r => el('div', {class: 'item'},
+    el('b', {}, r.name), el('div', {}, r.why), el('div', {class: 'mono dim'}, r.example))) : el('div', {class: 'dim'}, 'Agents ask here when they need a tool PeerLink lacks.'))));
+
+  out.push(sec('Messages from the other machine', '', el('div', {class: 'list'}, s.messages.length ? s.messages.map(m => el('div', {class: 'item'},
+    el('span', {class: 'dim'}, `${m.ts} ${m.from}: `), m.text)) : el('div', {class: 'dim'}, 'No messages.'))));
+
+  out.push(sec('Activity log', '', el('div', {class: 'list mono'}, s.audit.map(a => el('div', {class: 'item'},
+    `${a.ts} ${a.event} ${a.method || ''} ${a.path || a.kind || a.action || ''} ${a.status ?? a.mode ?? ''} ${a.reason || a.error || ''}`)))));
+  root.replaceChildren(...out);
+}
+
+async function refresh() {
+  try { S = await api('state'); render(); } catch (e) { console.error(e); }
+}
+window.addEventListener('pywebviewready', () => { refresh(); setInterval(() => { if (!document.querySelector('select:focus, input:focus')) refresh(); }, 1500); });
+</script></body></html>
