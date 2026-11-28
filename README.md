@@ -26,7 +26,7 @@ Any single action can be set to auto, approve or off. A headless machine can't a
 
 ## Install
 
-Download the latest release for your system from the **Releases** page:
+Download the latest release for your system from [Releases](https://github.com/Beelzebub536/peerlink/releases/latest):
 - **Windows:** `PeerLink-windows.zip`. Unzip it and run `PeerLink.exe`.
 - **Linux:** `PeerLink-linux.tar.gz`. Extract it and run `PeerLink`, or `peerlink-cli serve` for headless.
 

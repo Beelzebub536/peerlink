@@ -2,8 +2,8 @@
 
 You are an AI agent (Claude Code, Codex, opencode, Hermes, or any MCP client). Your user wants you on the **weak machine** (the "client") to use a **strong machine** (the "worker": big GPU, ComfyUI, and so on), maybe with nobody sitting at the worker. Follow these steps in order, run each command, and check its result before moving on. Ask the user only where a step says **USER**.
 
-Download link pattern used below: `https://github.com/OWNER/peerlink/releases/latest/download/<file>`
-(Replace `OWNER` with the GitHub account that publishes PeerLink. It's in the README you were given.)
+Download link pattern used below: `https://github.com/Beelzebub536/peerlink/releases/latest/download/<file>`
+(Releases: https://github.com/Beelzebub536/peerlink/releases)
 
 ---
 
@@ -19,7 +19,7 @@ Download link pattern used below: `https://github.com/OWNER/peerlink/releases/la
 **Windows (PowerShell, no admin needed):**
 ```powershell
 $d="$env:LOCALAPPDATA\Programs\PeerLink"; $z="$env:TEMP\PeerLink-windows.zip"
-Invoke-WebRequest "https://github.com/OWNER/peerlink/releases/latest/download/PeerLink-windows.zip" -OutFile $z
+Invoke-WebRequest "https://github.com/Beelzebub536/peerlink/releases/latest/download/PeerLink-windows.zip" -OutFile $z
 Expand-Archive $z -DestinationPath $d -Force
 & "$d\peerlink-cli.exe" --version
 ```
@@ -27,11 +27,11 @@ On Windows, the command is `"$d\peerlink-cli.exe"` everywhere this guide says `p
 
 **Linux:**
 ```bash
-mkdir -p ~/.local/opt && curl -fsSL "https://github.com/OWNER/peerlink/releases/latest/download/PeerLink-linux.tar.gz" | tar -xz -C ~/.local/opt
+mkdir -p ~/.local/opt && curl -fsSL "https://github.com/Beelzebub536/peerlink/releases/latest/download/PeerLink-linux.tar.gz" | tar -xz -C ~/.local/opt
 ln -sf ~/.local/opt/PeerLink/peerlink-cli ~/.local/bin/peerlink && peerlink --version
 ```
 
-**From source, on either OS, if you have `uv`:** `uv tool install git+https://github.com/OWNER/peerlink`. That gives you `peerlink`.
+**From source, on either OS, if you have `uv`:** `uv tool install git+https://github.com/Beelzebub536/peerlink`. That gives you `peerlink`.
 
 ✅ It prints `PeerLink <version>`.
 

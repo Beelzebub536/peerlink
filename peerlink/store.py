@@ -7,6 +7,7 @@ import re
 import socket
 import ssl
 import threading
+import time
 from pathlib import Path
 
 HOME = Path(os.environ.get("PEERLINK_HOME", Path.home() / ".peerlink"))
@@ -41,18 +42,30 @@ def setup():
     INBOX.mkdir(parents=True, exist_ok=True)
 
 
+def _retry(fn, tries: int = 40):
+    """Windows briefly locks a file another thread is reading or replacing; Linux never raises here."""
+    for i in range(tries):
+        try:
+            return fn()
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(0.05)
+
+
 def read_json(path: Path, default=None):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(_retry(lambda: path.read_text(encoding="utf-8")))
     except (FileNotFoundError, json.JSONDecodeError):
         return default
 
 
 def write_json(path: Path, data):
-    tmp = path.with_suffix(".tmp")
+    # Unique temp name: two threads saving the same file must not share one.
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
     os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    _retry(lambda: os.replace(tmp, path))
 
 
 def append_jsonl(path: Path, rec: dict):

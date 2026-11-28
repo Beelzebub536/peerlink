@@ -38,3 +38,10 @@ def wait(job_id, client, until=("done", "failed", "cancelled"), s=10):
             return j
         time.sleep(0.1)
     raise AssertionError(j)
+
+
+def pytest_runtest_logreport(report):
+    """On GitHub, turn each failure into a public annotation (job logs need a sign-in to read)."""
+    if report.failed and os.environ.get("GITHUB_ACTIONS"):
+        msg = str(report.longrepr)[-1500:].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        print(f"\n::error title={report.nodeid}::{msg}")
