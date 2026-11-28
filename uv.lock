@@ -942,8 +942,8 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "mcp", specifier = ">=2" },
-    { name = "pywebview", specifier = ">=5" },
-    { name = "pywebview", extras = ["qt"], marker = "sys_platform == 'linux'", specifier = ">=5" },
+    { name = "pywebview", specifier = ">=6.2.1" },
+    { name = "pywebview", extras = ["qt"], marker = "sys_platform == 'linux'", specifier = ">=6.2.1" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
 
