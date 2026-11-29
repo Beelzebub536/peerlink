@@ -239,8 +239,10 @@ def sandbox_compose(*args) -> list[str]:
 
 
 def sandbox_up() -> str:
-    (store.INBOX / "sandbox").mkdir(parents=True, exist_ok=True)
+    (store.INBOX / "sandbox" / ".home").mkdir(parents=True, exist_ok=True)  # the container's $HOME
     env = os.environ | {"PEERLINK_SANDBOX_DIR": str(store.INBOX / "sandbox")}
+    if hasattr(os, "getuid"):  # Linux: Docker Desktop on Windows maps ownership itself
+        env |= {"PEERLINK_UID": str(os.getuid()), "PEERLINK_GID": str(os.getgid())}
     r = subprocess.run(sandbox_compose("up", "-d"), env=env, capture_output=True, text=True, timeout=1800)
     if r.returncode:
         raise RuntimeError(f"could not start the Docker sandbox: {r.stderr.strip()[-500:]}")

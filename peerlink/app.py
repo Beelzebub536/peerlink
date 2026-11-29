@@ -95,14 +95,6 @@ def main():
 
     server.start(headless=False)
     threading.Thread(target=server.serve, daemon=True).start()
-    threading.Thread(target=_sandbox_best_effort, daemon=True).start()
     html = Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
     webview.create_window("PeerLink", html=html, js_api=Api(), width=1000, height=760, min_size=(760, 560))
     webview.start(gui="qt" if sys.platform == "linux" else None)
-
-
-def _sandbox_best_effort():
-    try:
-        jobs.sandbox_up()
-    except Exception as e:  # Docker missing or not started: sandbox jobs will report it
-        store.audit(event="sandbox_unavailable", error=str(e)[:300])

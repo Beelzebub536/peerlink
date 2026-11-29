@@ -7,7 +7,14 @@ services:
     init: true
     restart: unless-stopped
     working_dir: /work
-    volumes: ["${PEERLINK_SANDBOX_DIR}:/work"]
+    # Run as the host user so files written into the inbox are the user's, not root's.
+    # pip installs go to /work/.home/.local (PIP_USER), since site-packages belongs to root.
+    user: "${PEERLINK_UID:-0}:${PEERLINK_GID:-0}"
+    environment: {HOME: /work/.home, PIP_USER: "1"}
+    volumes:
+      # If the folder is missing (e.g. it lived in /tmp and a reboot wiped it), fail instead of letting
+      # Docker recreate it as root, which locks the user out of that path.
+      - {type: bind, source: "${PEERLINK_SANDBOX_DIR}", target: /work, bind: {create_host_path: false}}
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["NET_RAW", "SYS_ADMIN", "SYS_PTRACE", "MKNOD"]
     shm_size: 4gb
